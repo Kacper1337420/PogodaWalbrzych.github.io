@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pl"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pogoda w Polsce i wiadomości z Wałbrzycha</title>
+<style>
+:root{color-scheme:light;--bg:#eef2f3;--ink:#16252b;--mut:#536971;--sky:#1f5c6e;--on:#fff;--line:#c5d3d7}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#101c21;--ink:#e6eef0;--mut:#9bb0b7;--sky:#173f4c;--on:#fff;--line:#2b424a}}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Trebuchet MS",Verdana,sans-serif}
+header{background:var(--sky);color:var(--on);padding:28px 20px}
+main,header div{max-width:640px;margin:auto}
+h1{margin:0;font-size:1.3rem}h2{font-size:1.15rem;margin:28px 0 8px}
+#temp{font-size:5rem;font-weight:700;line-height:1.1}
+main{padding:0 20px 40px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+a{color:inherit}li{margin-bottom:12px}ul{padding-left:18px}small{color:var(--mut)}
+input,button{font:inherit;padding:8px;border-radius:6px;border:1px solid var(--line)}#f{margin:12px 0}#hits button{margin:0 6px 6px 0}
+</style></head><body>
+<header><div><h1 id="city">Wałbrzych</h1><form id="f"><input id="q" placeholder="Wpisz miejscowość w Polsce" required> <button>Szukaj</button></form><div id="hits"></div><div id="temp">–</div><div id="desc">Ładowanie pogody…</div><div id="more"></div><div id="wt"></div></div></header>
+<main>
+<h2>Prognoza na 7 dni</h2><div id="days"></div>
+<h2>Wiadomości z Wałbrzycha</h2><ul id="news"><li>Ładowanie…</li></ul><small id="nt"></small>
+<small>Pogoda: <a href="https://open-meteo.com/">Open-Meteo</a></small>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const now=()=>new Date().toLocaleTimeString('pl-PL');
+const sky=c=>c==0?'Bezchmurnie':c<=2?'Częściowe zachmurzenie':c==3?'Pochmurno':c<=48?'Mgła':c<=57?'Mżawka':c<=67?'Deszcz':c<=77?'Śnieg':c<=82?'Przelotny deszcz':c<=86?'Przelotny śnieg':'Burza';
+let place={lat:50.77,lon:16.28};
+async function weather(){
+ const p=place;
+ try{
+  const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+p.lat+'&longitude='+p.lon+'&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FWarsaw',{cache:'no-store'});
+  if(!r.ok)throw 0;
+  const {current:c,daily:d}=await r.json();
+  if(p!==place)return;
+  $('temp').textContent=Math.round(c.temperature_2m)+'°C';
+  $('desc').textContent=sky(c.weather_code);
+  $('more').textContent=`Odczuwalna ${Math.round(c.apparent_temperature)}°C, wilgotność ${c.relative_humidity_2m}%, wiatr ${Math.round(c.wind_speed_10m)} km/h`;
+  $('days').innerHTML=d.time.map((t,i)=>`<div class="row"><span>${new Date(t+'T12:00').toLocaleDateString('pl-PL',{weekday:'long'})}<br><small>${sky(d.weather_code[i])}, opady ${d.precipitation_probability_max[i]??0}%</small></span><b>${Math.round(d.temperature_2m_max[i])}° / ${Math.round(d.temperature_2m_min[i])}°</b></div>`).join('');
+  $('wt').textContent='Sprawdzono o '+now()+' (pomiar z '+c.time.slice(11)+')';
+ }catch(e){$('wt').textContent='Nie udało się pobrać pogody, spróbuję ponownie za chwilę.'}
+}
+async function news(){
+ try{
+  const rss='https://news.google.com/rss/search?q=Wa%C5%82brzych+when:7d&hl=pl&gl=PL&ceid=PL:pl';
+  const j=await (await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(rss))).json();
+  if(j.status!=='ok'||!j.items.length)throw 0;
+  $('news').replaceChildren(...j.items.sort((a,b)=>b.pubDate.localeCompare(a.pubDate)).map(n=>{
+   const li=document.createElement('li'),d=document.createElement('small');
+   const a=document.createElement('a');
+   a.textContent=n.title;if(/^https?:/.test(n.link))a.href=n.link;a.target='_blank';a.rel='noopener';
+   li.append(a);
+   d.textContent=' '+new Date(n.pubDate.replace(' ','T')+'Z').toLocaleString('pl-PL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+   li.append(d);return li}));
+  $('nt').textContent='Sprawdzono o '+now();
+ }catch(e){if($('news').textContent==='Ładowanie…')$('news').innerHTML='<li>Nie udało się pobrać wiadomości. Spróbuję ponownie za 15 minut.</li>';$('nt').textContent='Ostatnia próba nieudana: '+now()}
+}
+$('f').addEventListener('submit',async e=>{
+ e.preventDefault();
+ $('hits').textContent='Szukam…';
+ try{
+  const j=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=8&language=pl&countryCode=PL&name='+encodeURIComponent($('q').value.trim()))).json();
+  if(!j.results){$('hits').textContent='Nie znaleziono takiej miejscowości.';return}
+  $('hits').replaceChildren(...j.results.map(m=>{
+   const b=document.createElement('button');
+   b.textContent=m.name+(m.admin1?' ('+[m.admin1,m.admin2].filter(Boolean).join(', ')+')':'');
+   b.onclick=()=>{place={lat:m.latitude,lon:m.longitude};$('city').textContent=m.name;$('hits').textContent='';$('temp').textContent='–';$('desc').textContent='Ładowanie pogody…';$('more').textContent='';$('days').textContent='';weather()};
+   return b}));
+ }catch(x){$('hits').textContent='Wyszukiwanie nie działa, spróbuj ponownie.'}
+});
+weather();news();
+setInterval(weather,10000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){weather();news()}});
+setInterval(news,900000);
+</script></body></html>
