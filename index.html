@@ -14,8 +14,25 @@ main{padding:0 20px 40px}
 .row{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
 a{color:inherit}li{margin-bottom:12px}ul{padding-left:18px}small{color:var(--mut)}
 input,button{font:inherit;padding:8px;border-radius:6px;border:1px solid var(--line)}#f{margin:12px 0}#hits button{margin:0 6px 6px 0}
+header{position:relative;overflow:hidden;border-radius:0 0 28px 28px;background:linear-gradient(160deg,#1d4f7a,#2a7f8f);padding-bottom:28px}
+header[data-w=sun]{background:linear-gradient(160deg,#0b5fa5,#c46a12)}
+header[data-w=rain],header[data-w=storm]{background:linear-gradient(160deg,#1c2a3f,#3d5a78)}
+header[data-w=snow]{background:linear-gradient(160deg,#3b5578,#6f8fb0)}
+header div{position:relative;z-index:1}
+#icon{font-size:5rem;line-height:1.2;animation:float 4s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-8px)}}
+#fx{position:absolute;inset:0;pointer-events:none}
+#fx i{position:absolute;top:-30px;font-style:normal;opacity:.6;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(480px)}}
+@media(prefers-reduced-motion:reduce){#icon,#fx i{animation:none}#fx{display:none}}
+h2{margin-top:32px}
+.row,#news li{background:rgba(127,160,180,.14);border:0;border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.row{align-items:center}.ic{font-size:2rem}.row .day{flex:1}
+#news{list-style:none;padding:0}#news a{display:block;font-weight:700;text-decoration:none}
+button{cursor:pointer;background:#ffd166;color:#16252b;border:0;border-radius:20px;padding:8px 16px}
+input{border-radius:20px;padding:8px 14px}
 </style></head><body>
-<header><div><h1 id="city">Wałbrzych</h1><form id="f"><input id="q" placeholder="Wpisz miejscowość w Polsce" required> <button>Szukaj</button></form><div id="hits"></div><div id="temp">–</div><div id="desc">Ładowanie pogody…</div><div id="more"></div><div id="wt"></div></div></header>
+<header><span id="fx"></span><div><h1 id="city">Wałbrzych</h1><form id="f"><input id="q" placeholder="Wpisz miejscowość w Polsce" required> <button>Szukaj</button></form><div id="hits"></div><div id="icon">🌡️</div><div id="temp">–</div><div id="desc">Ładowanie pogody…</div><div id="more"></div><div id="wt"></div></div></header>
 <main>
 <h2>Prognoza na 7 dni</h2><div id="days"></div>
 <h2 id="nh">Wiadomości: Wałbrzych</h2><ul id="news"><li>Ładowanie…</li></ul><small id="nt"></small>
@@ -26,6 +43,15 @@ const $=id=>document.getElementById(id);
 const now=()=>new Date().toLocaleTimeString('pl-PL');
 const sky=c=>c==0?'Bezchmurnie':c<=2?'Częściowe zachmurzenie':c==3?'Pochmurno':c<=48?'Mgła':c<=57?'Mżawka':c<=67?'Deszcz':c<=77?'Śnieg':c<=82?'Przelotny deszcz':c<=86?'Przelotny śnieg':'Burza';
 let place={lat:50.77,lon:16.28,name:'Wałbrzych'};
+const icon=c=>c==0?'☀️':c<=2?'⛅':c==3?'☁️':c<=48?'🌫️':c<=67?'🌧️':c<=77?'❄️':c<=82?'🌦️':c<=86?'🌨️':'⛈️';
+let fxNow='';
+function scene(c){
+ const w=c<=1?'sun':c>=95?'storm':(c>=71&&c<=77)||c==85||c==86?'snow':c>=51?'rain':'';
+ document.querySelector('header').dataset.w=w;
+ if(w===fxNow)return;fxNow=w;
+ const ch=w==='snow'?'❄':w==='rain'||w==='storm'?'💧':'';
+ $('fx').innerHTML=ch?Array.from({length:22},()=>`<i style="left:${Math.random()*100}%;font-size:${10+Math.random()*10}px;animation-duration:${(ch==='❄'?5:1.5)+Math.random()*2}s;animation-delay:-${Math.random()*5}s">${ch}</i>`).join(''):'';
+}
 async function weather(){
  const p=place;
  try{
@@ -35,8 +61,9 @@ async function weather(){
   if(p!==place)return;
   $('temp').textContent=Math.round(c.temperature_2m)+'°C';
   $('desc').textContent=sky(c.weather_code);
+  $('icon').textContent=icon(c.weather_code);scene(c.weather_code);
   $('more').textContent=`Odczuwalna ${Math.round(c.apparent_temperature)}°C, wilgotność ${c.relative_humidity_2m}%, wiatr ${Math.round(c.wind_speed_10m)} km/h`;
-  $('days').innerHTML=d.time.map((t,i)=>`<div class="row"><span>${new Date(t+'T12:00').toLocaleDateString('pl-PL',{weekday:'long'})}<br><small>${sky(d.weather_code[i])}, opady ${d.precipitation_probability_max[i]??0}%</small></span><b>${Math.round(d.temperature_2m_max[i])}° / ${Math.round(d.temperature_2m_min[i])}°</b></div>`).join('');
+  $('days').innerHTML=d.time.map((t,i)=>`<div class="row"><span class="ic">${icon(d.weather_code[i])}</span><span class="day">${new Date(t+'T12:00').toLocaleDateString('pl-PL',{weekday:'long'})}<br><small>${sky(d.weather_code[i])}, opady ${d.precipitation_probability_max[i]??0}%</small></span><b>${Math.round(d.temperature_2m_max[i])}° / ${Math.round(d.temperature_2m_min[i])}°</b></div>`).join('');
   $('wt').textContent='Sprawdzono o '+now()+' (pomiar z '+c.time.slice(11)+')';
  }catch(e){$('wt').textContent='Nie udało się pobrać pogody, spróbuję ponownie za chwilę.'}
 }
@@ -70,7 +97,7 @@ $('f').addEventListener('submit',async e=>{
   $('hits').replaceChildren(...j.results.map(m=>{
    const b=document.createElement('button');
    b.textContent=m.name+(m.admin1?' ('+[m.admin1,m.admin2].filter(Boolean).join(', ')+')':'');
-   b.onclick=()=>{place={lat:m.latitude,lon:m.longitude,name:m.name};$('city').textContent=m.name;$('hits').textContent='';$('temp').textContent='–';$('desc').textContent='Ładowanie pogody…';$('more').textContent='';$('days').textContent='';$('wt').textContent='';$('nh').textContent='Wiadomości: '+m.name;$('news').innerHTML='<li>Ładowanie…</li>';$('nt').textContent='';weather();news()};
+   b.onclick=()=>{place={lat:m.latitude,lon:m.longitude,name:m.name};$('city').textContent=m.name;$('hits').textContent='';$('temp').textContent='–';$('icon').textContent='🌡️';scene(3);$('desc').textContent='Ładowanie pogody…';$('more').textContent='';$('days').textContent='';$('wt').textContent='';$('nh').textContent='Wiadomości: '+m.name;$('news').innerHTML='<li>Ładowanie…</li>';$('nt').textContent='';weather();news()};
    return b}));
  }catch(x){$('hits').textContent='Wyszukiwanie nie działa, spróbuj ponownie.'}
 });
