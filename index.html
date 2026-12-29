@@ -43,20 +43,23 @@ async function weather(){
 async function news(){
  const p=place;
  try{
-  const rss='https://news.google.com/rss/search?q='+encodeURIComponent('"'+p.name+'" when:7d')+'&hl=pl&gl=PL&ceid=PL:pl';
-  const j=await (await fetch('https://api.rss2json.com/v1/api.json?rss_url='+encodeURIComponent(rss))).json();
+  const r=await fetch('https://newsy.jarzabekkacper428.workers.dev/?miasto='+encodeURIComponent(p.name),{cache:'no-store'});
+  if(!r.ok)throw r.status;
+  const x=new DOMParser().parseFromString(await r.text(),'text/xml');
+  if(!x.querySelector('channel'))throw 'zła odpowiedź';
+  const t=(i,n)=>i.querySelector(n)?.textContent||'';
+  const items=[...x.querySelectorAll('item')].map(i=>({title:t(i,'title'),link:t(i,'link'),date:new Date(t(i,'pubDate'))})).sort((m,n)=>n.date-m.date).slice(0,10);
   if(p!==place)return;
-  if(j.status!=='ok')throw 0;
-  if(!j.items.length){$('news').innerHTML='<li>Brak wiadomości z ostatnich 7 dni.</li>';$('nt').textContent='Sprawdzono o '+now();return}
-  $('news').replaceChildren(...j.items.sort((a,b)=>b.pubDate.localeCompare(a.pubDate)).map(n=>{
+  if(!items.length){$('news').innerHTML='<li>Brak wiadomości z ostatnich 7 dni.</li>';$('nt').textContent='Sprawdzono o '+now();return}
+  $('news').replaceChildren(...items.map(n=>{
    const li=document.createElement('li'),d=document.createElement('small');
    const a=document.createElement('a');
    a.textContent=n.title;if(/^https?:/.test(n.link))a.href=n.link;a.target='_blank';a.rel='noopener';
    li.append(a);
-   d.textContent=' '+new Date(n.pubDate.replace(' ','T')+'Z').toLocaleString('pl-PL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
+   d.textContent=' '+n.date.toLocaleString('pl-PL',{day:'numeric',month:'long',hour:'2-digit',minute:'2-digit'});
    li.append(d);return li}));
   $('nt').textContent='Sprawdzono o '+now();
- }catch(e){if(p!==place)return;if($('news').textContent==='Ładowanie…')$('news').innerHTML='<li>Nie udało się pobrać wiadomości. Spróbuję ponownie za 15 minut.</li>';$('nt').textContent='Ostatnia próba nieudana: '+now()}
+ }catch(e){console.error(e);if(p!==place)return;if($('news').textContent==='Ładowanie…')$('news').innerHTML='<li>Nie udało się pobrać wiadomości. Spróbuję ponownie za 15 minut.</li>';$('nt').textContent='Ostatnia próba nieudana: '+now()}
 }
 $('f').addEventListener('submit',async e=>{
  e.preventDefault();
